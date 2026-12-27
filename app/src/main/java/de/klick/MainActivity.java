@@ -70,8 +70,36 @@ public class MainActivity extends Activity {
     title.setTextColor(Color.WHITE);
     title.setTextSize(28);
     title.setTypeface(null, 1);
-    title.setPadding(dp(4), 0, dp(4), dp(14));
+    title.setPadding(dp(4), 0, dp(4), dp(2));
     root.addView(title);
+
+    TextView tagline = text("GESTENSTEUERUNG  ·  TESTLABOR", 10, MUTED, true);
+    tagline.setLetterSpacing(0.12f);
+    tagline.setPadding(dp(4), 0, dp(4), dp(12));
+    root.addView(tagline);
+
+    LinearLayout overview = new LinearLayout(this);
+    overview.setOrientation(LinearLayout.HORIZONTAL);
+    overview.setGravity(Gravity.CENTER_VERTICAL);
+    overview.setPadding(dp(14), dp(12), dp(14), dp(12));
+    overview.setBackground(round(0xFF182640, 16));
+    LinearLayout overviewText = new LinearLayout(this);
+    overviewText.setOrientation(LinearLayout.VERTICAL);
+    TextView overviewTitle = text("CONTROL CENTER", 11, ACCENT, true);
+    overviewTitle.setLetterSpacing(0.1f);
+    overviewText.addView(overviewTitle);
+    TextView overviewSub = text("3 Bereiche  ·  1 schwebende Steuerung", 12, 0xFFD4DCEC, false);
+    overviewSub.setPadding(0, dp(4), 0, 0);
+    overviewText.addView(overviewSub);
+    overview.addView(overviewText, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView ready = text("BEREIT", 10, 0xFF8FE0B2, true);
+    ready.setGravity(Gravity.CENTER);
+    ready.setPadding(dp(10), dp(7), dp(10), dp(7));
+    ready.setBackground(round(0xFF203D3A, 20));
+    overview.addView(ready);
+    LinearLayout.LayoutParams overviewLp = new LinearLayout.LayoutParams(-1, -2);
+    overviewLp.bottomMargin = dp(12);
+    root.addView(overview, overviewLp);
 
     tabs = new LinearLayout(this);
     tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -275,6 +303,7 @@ public class MainActivity extends Activity {
     stats.addView(liveState);
 
     TextView pad = text("BERÜHREN & HALTEN", 17, Color.WHITE, true);
+    pad.setContentDescription("Testfläche. Einmal tippen oder gedrückt halten, um Berührungen zu messen.");
     pad.setGravity(Gravity.CENTER);
     pad.setLetterSpacing(0.08f);
     pad.setBackground(round(0xFF243451, 22));
