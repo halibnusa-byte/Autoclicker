@@ -14,7 +14,7 @@ import java.util.Random;
 
 public class ClickService extends AccessibilityService {
   // Keep each continuous accessibility stroke comfortably below Android's gesture-duration limit.
-  private static final long HOLD_SEGMENT_MS = 60000L;
+  private static final long HOLD_SEGMENT_MS = 10000L;
   static ClickService instance;
   final Handler h = new Handler(Looper.getMainLooper());
   final ArrayList<View> points = new ArrayList<>();
