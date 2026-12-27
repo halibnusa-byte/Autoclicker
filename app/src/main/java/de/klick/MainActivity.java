@@ -35,6 +35,16 @@ public class MainActivity extends Activity {
   private int taps = 0, holds = 0, touches = 0;
   private TextView liveState, tapValue, holdValue, totalValue, longestValue, lastValue;
   private Runnable liveTicker;
+  private boolean localTestRunning = false;
+  private int simulatedClicks = 0;
+  private long simulationStarted = 0L;
+  private long simulationDuration = 5000L;
+  private long simulationInterval = 100L;
+  private int simulationLimit = 0;
+  private TextView simulationValue, simulationStatus;
+  private View testPad;
+  private Button simulationButton;
+  private Runnable simulationTick;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -123,6 +133,7 @@ public class MainActivity extends Activity {
   }
 
   private void showTab(int tab) {
+    if (tab != 2) stopLocalSimulation();
     selected = tab;
     tabs.removeAllViews();
     String[] labels = {"Clicker", "AutoHolder", "Test Area"};
@@ -238,6 +249,7 @@ public class MainActivity extends Activity {
     detail.addView(lastValue);
     stats.addView(detail);
 
+    testPad = pad;
     pad.setOnTouchListener((v, event) -> {
       int a = event.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) {
@@ -267,9 +279,25 @@ public class MainActivity extends Activity {
       return true;
     });
 
+    LinearLayout sim = card();
+    sim.addView(text("KLICKER-PROBELAUF", 11, ACCENT, true));
+    simulationValue = text("0 simulierte Taps", 25, Color.WHITE, true);
+    simulationValue.setPadding(0, dp(8), 0, dp(4));
+    sim.addView(simulationValue);
+    simulationStatus = text("Lokaler Test – sendet keine Gesten an andere Apps.", 12, MUTED, false);
+    sim.addView(simulationStatus);
+    simulationButton = action("Lokalen Probelauf starten", true, () -> { });
+    simulationButton.setOnClickListener(v -> {
+      if (localTestRunning) stopLocalSimulation(); else startLocalSimulation();
+    });
+    LinearLayout.LayoutParams simButtonLp = new LinearLayout.LayoutParams(-1, -2);
+    simButtonLp.topMargin = dp(12);
+    sim.addView(simulationButton, simButtonLp);
+
     LinearLayout actions = card();
     actions.addView(action("Zähler zurücksetzen", false, () -> {
       if (fingerDown) return;
+      stopLocalSimulation();
       taps = holds = touches = 0;
       longestHold = 0;
       lastValue.setText("Letzte Berührung: –");
@@ -296,6 +324,47 @@ public class MainActivity extends Activity {
     p.setMargins(dp(3), 0, dp(3), dp(12));
     row.addView(box, p);
     return number;
+  }
+
+  private void startLocalSimulation() {
+    SharedPreferences prefs = getSharedPreferences("s", MODE_PRIVATE);
+    int requestedRate = Math.max(1, Math.min(20, prefs.getInt("cps", 10)));
+    int pressMs = Math.max(1, Math.min(5000, prefs.getInt("hold", 30)));
+    int configuredSeconds = prefs.getInt("seconds", 0);
+    simulationDuration = Math.min(15000L, (configuredSeconds > 0 ? configuredSeconds : 5) * 1000L);
+    simulationInterval = Math.max(50L, Math.max(1000L / requestedRate, pressMs + 20L));
+    simulationLimit = Math.max(0, prefs.getInt("max", 0));
+    simulatedClicks = 0;
+    simulationStarted = android.os.SystemClock.elapsedRealtime();
+    localTestRunning = true;
+    simulationButton.setText("Probelauf stoppen");
+    simulationStatus.setText("Läuft lokal · Zielintervall " + simulationInterval + " ms · maximal 15 Sekunden");
+    simulationTick = new Runnable() {
+      @Override public void run() {
+        if (!localTestRunning) return;
+        long elapsed = android.os.SystemClock.elapsedRealtime() - simulationStarted;
+        if (elapsed >= simulationDuration || (simulationLimit > 0 && simulatedClicks >= simulationLimit)) {
+          stopLocalSimulation();
+          simulationStatus.setText("Abgeschlossen · " + simulatedClicks + " simulierte Taps in " + elapsed + " ms");
+          return;
+        }
+        simulatedClicks++;
+        simulationValue.setText(simulatedClicks + " simulierte Taps");
+        if (testPad != null) testPad.setBackground(round((simulatedClicks % 2 == 0) ? 0xFF243451 : 0xFF314766, 22));
+        handler.postDelayed(this, simulationInterval);
+      }
+    };
+    handler.post(simulationTick);
+  }
+
+  private void stopLocalSimulation() {
+    if (simulationTick != null) handler.removeCallbacks(simulationTick);
+    simulationTick = null;
+    if (!localTestRunning) return;
+    localTestRunning = false;
+    if (simulationButton != null) simulationButton.setText("Lokalen Probelauf starten");
+    if (simulationStatus != null) simulationStatus.setText("Gestoppt · " + simulatedClicks + " simulierte Taps");
+    if (testPad != null) testPad.setBackground(round(0xFF243451, 22));
   }
 
   private void updateStats() {
@@ -350,6 +419,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onDestroy() {
     stopLiveTicker();
+    stopLocalSimulation();
     super.onDestroy();
   }
 }
