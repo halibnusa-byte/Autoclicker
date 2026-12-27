@@ -26,7 +26,7 @@ public class ClickService extends AccessibilityService {
   int mode;
   GestureDescription.StrokeDescription heldStroke;
   Path heldPath;
-  int cps, hold, jitter, spread, max, index, done;
+  int cps, effectiveCps, hold, jitter, spread, max, index, done;
   long endAt;
 
   @Override protected void onServiceConnected() { instance = this; wm = getSystemService(WindowManager.class); }
@@ -132,6 +132,9 @@ public class ClickService extends AccessibilityService {
     SharedPreferences s = getSharedPreferences("s", MODE_PRIVATE);
     cps = Math.max(1, Math.min(10000, s.getInt("cps", 10)));
     hold = Math.max(1, Math.min(5000, s.getInt("hold", 1)));
+    // A gesture cannot produce a completed tap faster than its configured press duration.
+    // Cap the scheduler to a physically meaningful target instead of queuing impossible rates.
+    effectiveCps = Math.min(cps, Math.max(1, 1000 / (hold + 1)));
     jitter = Math.min(90, s.getInt("jitter", 0));
     spread = Math.min(50, s.getInt("spread", 0));
     max = s.getInt("max", 0);
@@ -196,9 +199,9 @@ public class ClickService extends AccessibilityService {
       if (!running) return;
       long began = SystemClock.uptimeMillis();
       if (began >= endAt) { stop(); return; }
-      int batch = Math.max(1, Math.min(20, cps / 50));
+      int batch = Math.max(1, Math.min(20, effectiveCps / 50));
       if (max > 0) batch = Math.min(batch, max - done);
-      long gap = Math.max(hold + 1, 1000 / cps);
+      long gap = Math.max(hold + 1, 1000 / effectiveCps);
       GestureDescription.Builder b = new GestureDescription.Builder();
       for (int i = 0; i < batch; i++) {
         View v = points.get(index++ % points.size());
@@ -232,7 +235,7 @@ public class ClickService extends AccessibilityService {
     if (!running) return;
     if (max > 0 && done >= max) { stop(); return; }
     double random = 1 + (rnd.nextDouble() * 2 - 1) * jitter / 100.0;
-    long wait = (long) (count * 1000.0 / cps * random) - (SystemClock.uptimeMillis() - began);
+    long wait = (long) (count * 1000.0 / effectiveCps * random) - (SystemClock.uptimeMillis() - began);
     h.removeCallbacks(tick);
     if (wait <= 0) h.post(tick); else h.postDelayed(tick, wait);
   }
