@@ -14,7 +14,7 @@ import java.util.Random;
 
 public class ClickService extends AccessibilityService {
   // Keep each continuous accessibility stroke comfortably below Android's gesture-duration limit.
-  private static final long HOLD_SEGMENT_MS = 30000L;
+  private static final long HOLD_SEGMENT_MS = 60000L;
   static ClickService instance;
   final Handler h = new Handler(Looper.getMainLooper());
   final ArrayList<View> points = new ArrayList<>();
@@ -214,7 +214,10 @@ public class ClickService extends AccessibilityService {
               if (running && mode == 1) holdStep();
             }
             @Override public void onCancelled(GestureDescription g) {
-              if (rate != null) rate.setText("FEHLER");
+              if (rate != null) rate.setText("ABGEBROCHEN");
+              Toast.makeText(ClickService.this,
+                  "Android oder die Ziel-App hat die Haltegeste abgebrochen. Prüfe, ob Punkt 1 genau auf dem gewünschten Button liegt.",
+                  Toast.LENGTH_LONG).show();
               stop();
             }
           }, null);
