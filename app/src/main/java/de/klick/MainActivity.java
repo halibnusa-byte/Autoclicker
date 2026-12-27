@@ -328,7 +328,6 @@ public class MainActivity extends Activity {
     padLp.bottomMargin = dp(14);
     stats.addView(pad, padLp);
 
-    holdValue.setOnClickListener(v -> { });
     LinearLayout detail = new LinearLayout(this);
     detail.setOrientation(LinearLayout.VERTICAL);
     longestValue = text("Längstes Halten: 0 ms", 12, MUTED, false);
