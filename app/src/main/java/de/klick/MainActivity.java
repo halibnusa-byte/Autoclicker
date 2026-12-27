@@ -1,0 +1,355 @@
+package de.klick;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.*;
+
+public class MainActivity extends Activity {
+  private static final int BG = 0xFF0B1020;
+  private static final int CARD = 0xFF151E33;
+  private static final int ACCENT = 0xFFFFC857;
+  private static final int MUTED = 0xFF9AA8C2;
+  private final String[] keys = {"cps", "hold", "jitter", "spread", "delay", "max", "seconds"};
+  private final String[] names = {"Klickrate (Ereignisse/s)", "Dauer pro Tipp (ms)", "Tempo-Variation (%)",
+      "Positions-Variation (px)", "Startverzögerung (s)", "Automatisch stoppen nach Klicks (0 = aus)",
+      "Automatisch stoppen nach Sekunden (0 = aus)"};
+  private final int[] defaults = {10, 30, 0, 0, 0, 0, 0};
+  private final EditText[] fields = new EditText[7];
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private LinearLayout root, content, tabs;
+  private int selected = 0;
+  private boolean fingerDown = false;
+  private long pressStarted = 0L;
+  private long longestHold = 0L;
+  private int taps = 0, holds = 0, touches = 0;
+  private TextView liveState, tapValue, holdValue, totalValue, longestValue, lastValue;
+  private Runnable liveTicker;
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    getWindow().setStatusBarColor(BG);
+    getWindow().setNavigationBarColor(BG);
+    getWindow().getDecorView().setSystemUiVisibility(0);
+    root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(BG);
+    root.setPadding(dp(16), dp(12), dp(16), dp(8));
+
+    TextView brand = new TextView(this);
+    brand.setText("KLICK  /  CONTROL");
+    brand.setTextColor(ACCENT);
+    brand.setTextSize(12);
+    brand.setLetterSpacing(0.16f);
+    brand.setTypeface(null, 1);
+    brand.setPadding(dp(4), dp(8), dp(4), dp(4));
+    root.addView(brand);
+
+    TextView title = new TextView(this);
+    title.setText("AutoClicker");
+    title.setTextColor(Color.WHITE);
+    title.setTextSize(28);
+    title.setTypeface(null, 1);
+    title.setPadding(dp(4), 0, dp(4), dp(14));
+    root.addView(title);
+
+    tabs = new LinearLayout(this);
+    tabs.setOrientation(LinearLayout.HORIZONTAL);
+    tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+    tabs.setBackground(round(0xFF111A2D, 18));
+    root.addView(tabs, new LinearLayout.LayoutParams(-1, dp(54)));
+
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(true);
+    content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(0, dp(12), 0, dp(28));
+    scroll.addView(content);
+    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    setContentView(root);
+    showTab(0);
+  }
+
+  private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+
+  private GradientDrawable round(int color, int radius) {
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(color);
+    d.setCornerRadius(dp(radius));
+    return d;
+  }
+
+  private TextView text(String value, int size, int color, boolean bold) {
+    TextView t = new TextView(this);
+    t.setText(value);
+    t.setTextSize(size);
+    t.setTextColor(color);
+    if (bold) t.setTypeface(null, 1);
+    return t;
+  }
+
+  private LinearLayout card() {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(16), dp(16), dp(16), dp(16));
+    box.setBackground(round(CARD, 20));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.bottomMargin = dp(12);
+    content.addView(box, lp);
+    return box;
+  }
+
+  private Button action(String title, boolean primary, Runnable click) {
+    Button b = new Button(this);
+    b.setText(title);
+    b.setAllCaps(false);
+    b.setTextSize(14);
+    b.setTypeface(null, 1);
+    b.setTextColor(primary ? 0xFF101522 : Color.WHITE);
+    b.setBackground(round(primary ? ACCENT : 0xFF26334D, 14));
+    b.setPadding(dp(12), dp(8), dp(12), dp(8));
+    b.setOnClickListener(v -> click.run());
+    return b;
+  }
+
+  private void showTab(int tab) {
+    selected = tab;
+    tabs.removeAllViews();
+    String[] labels = {"Clicker", "AutoHolder", "Test Area"};
+    for (int i = 0; i < labels.length; i++) {
+      final int target = i;
+      TextView t = text(labels[i], 13, i == tab ? ACCENT : MUTED, i == tab);
+      t.setGravity(Gravity.CENTER);
+      t.setBackground(i == tab ? round(0xFF26334D, 13) : round(0x00151E33, 13));
+      t.setOnClickListener(v -> showTab(target));
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+      p.setMargins(dp(2), dp(2), dp(2), dp(2));
+      tabs.addView(t, p);
+    }
+    content.removeAllViews();
+    if (tab == 0) buildClicker();
+    else if (tab == 1) buildHolder();
+    else buildLab();
+  }
+
+  private void sectionTitle(String title, String subtitle) {
+    LinearLayout c = card();
+    c.addView(text(title, 20, Color.WHITE, true));
+    TextView sub = text(subtitle, 13, MUTED, false);
+    sub.setPadding(0, dp(6), 0, 0);
+    c.addView(sub);
+  }
+
+  private EditText numberField(LinearLayout parent, String label, int value) {
+    TextView l = text(label, 12, MUTED, true);
+    l.setPadding(0, dp(12), 0, dp(4));
+    parent.addView(l);
+    EditText e = new EditText(this);
+    e.setSingleLine(true);
+    e.setTextSize(16);
+    e.setTextColor(Color.WHITE);
+    e.setHintTextColor(MUTED);
+    e.setInputType(InputType.TYPE_CLASS_NUMBER);
+    e.setText(String.valueOf(value));
+    e.setPadding(dp(12), dp(8), dp(12), dp(8));
+    e.setBackground(round(0xFF0D1527, 12));
+    parent.addView(e, new LinearLayout.LayoutParams(-1, dp(48)));
+    return e;
+  }
+
+  private void buildClicker() {
+    sectionTitle("Autoclicker", "Einstellungen für wiederholte Gesten. Bitte nur in eigenen Tests oder dort verwenden, wo Automatisierung erlaubt ist.");
+    LinearLayout c = card();
+    SharedPreferences s = getSharedPreferences("s", MODE_PRIVATE);
+    for (int i = 0; i < names.length; i++) fields[i] = numberField(c, names[i], s.getInt(keys[i], defaults[i]));
+    LinearLayout buttons = card();
+    buttons.addView(action("Bedienungshilfe öffnen", false,
+        () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+    Space gap = new Space(this); buttons.addView(gap, new LinearLayout.LayoutParams(1, dp(8)));
+    buttons.addView(action("Speichern & Steuerung öffnen", true, () -> launchOverlay(0)));
+  }
+
+  private void buildHolder() {
+    sectionTitle("AutoHolder", "Einfach halten statt tippen. Die Einstellungen hier sind unabhängig vom Autoclicker.");
+    SharedPreferences s = getSharedPreferences("s", MODE_PRIVATE);
+    LinearLayout c = card();
+    c.addView(text("HALTE-STEUERUNG", 11, ACCENT, true));
+    EditText delay = numberField(c, "Startverzögerung (Sekunden)", s.getInt("holder_delay", 0));
+    EditText duration = numberField(c, "Automatisch stoppen nach (Sekunden, 0 = manuell)", s.getInt("holder_seconds", 0));
+    TextView hint = text("Der AutoHolder hält den ersten markierten Punkt. Während er läuft, kannst du ihn über die schwebende Steuerung oder die Lautstärke-Leiser-Taste stoppen.", 12, MUTED, false);
+    hint.setPadding(0, dp(12), 0, 0);
+    c.addView(hint);
+    LinearLayout buttons = card();
+    buttons.addView(action("Bedienungshilfe öffnen", false,
+        () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+    Space gap = new Space(this); buttons.addView(gap, new LinearLayout.LayoutParams(1, dp(8)));
+    buttons.addView(action("AutoHolder speichern & öffnen", true, () -> {
+      int d = parse(delay, 0, 3600);
+      int sec = parse(duration, 0, 86400);
+      s.edit().putInt("holder_delay", d).putInt("holder_seconds", sec).putInt("delay", d)
+          .putInt("seconds", sec).putInt("mode", 1).apply();
+      launchOverlay(1);
+    }));
+  }
+
+  private int parse(EditText e, int fallback, int max) {
+    try { return Math.max(0, Math.min(max, Integer.parseInt(e.getText().toString().trim()))); }
+    catch (Exception ex) { return fallback; }
+  }
+
+  private void buildLab() {
+    sectionTitle("Touch Test Area", "Teste echte Berührungen direkt auf dieser Fläche – Tippen, Gedrückthalten und Loslassen werden live erkannt.");
+    LinearLayout stats = card();
+    LinearLayout row1 = new LinearLayout(this);
+    row1.setOrientation(LinearLayout.HORIZONTAL);
+    tapValue = statBox(row1, "TAPS", "0");
+    holdValue = statBox(row1, "HOLDS", "0");
+    totalValue = statBox(row1, "TOUCHES", "0");
+    stats.addView(row1);
+
+    liveState = text("BEREIT  ·  Berühre die Testfläche", 13, ACCENT, true);
+    liveState.setPadding(0, dp(4), 0, dp(12));
+    stats.addView(liveState);
+
+    TextView pad = text("BERÜHREN & HALTEN", 17, Color.WHITE, true);
+    pad.setGravity(Gravity.CENTER);
+    pad.setLetterSpacing(0.08f);
+    pad.setBackground(round(0xFF243451, 22));
+    LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(-1, dp(210));
+    padLp.bottomMargin = dp(14);
+    stats.addView(pad, padLp);
+
+    holdValue.setOnClickListener(v -> { });
+    LinearLayout detail = new LinearLayout(this);
+    detail.setOrientation(LinearLayout.VERTICAL);
+    longestValue = text("Längstes Halten: 0 ms", 12, MUTED, false);
+    lastValue = text("Letzte Berührung: –", 12, MUTED, false);
+    detail.addView(longestValue);
+    detail.addView(lastValue);
+    stats.addView(detail);
+
+    pad.setOnTouchListener((v, event) -> {
+      int a = event.getActionMasked();
+      if (a == MotionEvent.ACTION_DOWN) {
+        fingerDown = true;
+        pressStarted = android.os.SystemClock.elapsedRealtime();
+        touches++;
+        updateStats();
+        liveState.setText("GEDRÜCKT  ·  Finger halten …");
+        liveState.setTextColor(ACCENT);
+        startLiveTicker();
+        return true;
+      }
+      if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+        if (fingerDown) {
+          long elapsed = android.os.SystemClock.elapsedRealtime() - pressStarted;
+          fingerDown = false;
+          if (elapsed < 450) taps++; else holds++;
+          longestHold = Math.max(longestHold, elapsed);
+          lastValue.setText("Letzte Berührung: " + elapsed + " ms");
+          liveState.setText(a == MotionEvent.ACTION_CANCEL ? "ABGEBROCHEN" : (elapsed < 450 ? "TAP ERKANNT" : "HALTEN ERKANNT"));
+          liveState.setTextColor(elapsed < 450 ? 0xFF73D6A0 : ACCENT);
+          stopLiveTicker();
+          updateStats();
+        }
+        return true;
+      }
+      return true;
+    });
+
+    LinearLayout actions = card();
+    actions.addView(action("Zähler zurücksetzen", false, () -> {
+      if (fingerDown) return;
+      taps = holds = touches = 0;
+      longestHold = 0;
+      lastValue.setText("Letzte Berührung: –");
+      liveState.setText("BEREIT  ·  Berühre die Testfläche");
+      liveState.setTextColor(ACCENT);
+      updateStats();
+    }));
+    TextView note = text("Hinweis: Dieser Test misst deine Berührungen auf der Testfläche. Er sendet keine Gesten an andere Apps.", 11, MUTED, false);
+    note.setPadding(dp(4), 0, dp(4), dp(12));
+    content.addView(note);
+    updateStats();
+  }
+
+  private TextView statBox(LinearLayout row, String label, String value) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(10), dp(10), dp(6), dp(10));
+    box.setBackground(round(0xFF0D1527, 12));
+    TextView number = text(value, 24, Color.WHITE, true);
+    TextView caption = text(label, 9, MUTED, true);
+    box.addView(number);
+    box.addView(caption);
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+    p.setMargins(dp(3), 0, dp(3), dp(12));
+    row.addView(box, p);
+    return number;
+  }
+
+  private void updateStats() {
+    if (tapValue != null) tapValue.setText(String.valueOf(taps));
+    if (holdValue != null) holdValue.setText(String.valueOf(holds));
+    if (totalValue != null) totalValue.setText(String.valueOf(touches));
+    if (longestValue != null) longestValue.setText("Längstes Halten: " + longestHold + " ms");
+  }
+
+  private void startLiveTicker() {
+    stopLiveTicker();
+    liveTicker = new Runnable() {
+      @Override public void run() {
+        if (!fingerDown || liveState == null) return;
+        long ms = android.os.SystemClock.elapsedRealtime() - pressStarted;
+        liveState.setText("GEDRÜCKT  ·  " + ms + " ms");
+        handler.postDelayed(this, 60);
+      }
+    };
+    handler.post(liveTicker);
+  }
+
+  private void stopLiveTicker() {
+    if (liveTicker != null) handler.removeCallbacks(liveTicker);
+    liveTicker = null;
+  }
+
+  private void launchOverlay(int mode) {
+    if (mode == 0) saveClicker();
+    else getSharedPreferences("s", MODE_PRIVATE).edit().putInt("mode", 1).apply();
+    if (ClickService.instance == null) {
+      Toast.makeText(this, "Aktiviere zuerst die AutoClicker-Bedienungshilfe.", Toast.LENGTH_LONG).show();
+      startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    } else {
+      ClickService.instance.show();
+      moveTaskToBack(true);
+    }
+  }
+
+  private void saveClicker() {
+    SharedPreferences.Editor e = getSharedPreferences("s", MODE_PRIVATE).edit();
+    for (int i = 0; i < keys.length; i++) {
+      int value = parse(fields[i], defaults[i], i == 0 ? 10000 : (i == 1 ? 5000 : 86400));
+      if (i == 0) value = Math.max(1, value);
+      if (i == 1) value = Math.max(1, value);
+      if (i == 2) value = Math.min(90, value);
+      if (i == 3) value = Math.min(50, value);
+      e.putInt(keys[i], value);
+    }
+    e.putInt("mode", 0).apply();
+  }
+
+  @Override protected void onDestroy() {
+    stopLiveTicker();
+    super.onDestroy();
+  }
+}
