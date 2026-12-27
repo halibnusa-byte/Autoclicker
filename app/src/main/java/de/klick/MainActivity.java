@@ -216,6 +216,17 @@ public class MainActivity extends Activity {
     LinearLayout c = card();
     c.addView(text("HALTE-STEUERUNG", 11, ACCENT, true));
     EditText delay = numberField(c, "Startverzögerung (Sekunden)", s.getInt("holder_delay", 0));
+    c.addView(text("STARTVERZÖGERUNG", 11, ACCENT, true));
+    LinearLayout starts = new LinearLayout(this);
+    starts.setOrientation(LinearLayout.HORIZONTAL);
+    starts.addView(action("Sofort", false, () -> delay.setText("0")), new LinearLayout.LayoutParams(0, dp(44), 1));
+    Space startGap = new Space(this);
+    starts.addView(startGap, new LinearLayout.LayoutParams(dp(6), 1));
+    starts.addView(action("5 Sek.", false, () -> delay.setText("5")), new LinearLayout.LayoutParams(0, dp(44), 1));
+    Space startGap2 = new Space(this);
+    starts.addView(startGap2, new LinearLayout.LayoutParams(dp(6), 1));
+    starts.addView(action("10 Sek.", false, () -> delay.setText("10")), new LinearLayout.LayoutParams(0, dp(44), 1));
+    c.addView(starts);
     EditText duration = numberField(c, "Automatisch stoppen nach (Sekunden, 0 = manuell)", s.getInt("holder_seconds", 0));
     c.addView(text("HALTE-DAUER", 11, ACCENT, true));
     LinearLayout durations = new LinearLayout(this);
