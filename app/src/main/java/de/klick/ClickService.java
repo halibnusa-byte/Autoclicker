@@ -1,4 +1,3 @@
-===== ClickService.java =====
 package de.klick;
 
 import android.accessibilityservice.*;
