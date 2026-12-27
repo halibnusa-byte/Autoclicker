@@ -1,12 +1,18 @@
 package de.klick;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
+import android.app.PendingIntent;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
@@ -14,6 +20,11 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.*;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
   private static final int BG = 0xFF0B1020;
@@ -230,6 +241,12 @@ public class MainActivity extends Activity {
         () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
     Space gap = new Space(this); buttons.addView(gap, new LinearLayout.LayoutParams(1, dp(8)));
     buttons.addView(action("Speichern & Steuerung öffnen", true, () -> launchOverlay(0)));
+    LinearLayout update = card();
+    update.addView(text("APP-UPDATE", 11, ACCENT, true));
+    TextView updateHint = text("Prüft die neueste veröffentlichte Version und installiert Updates über den Android-Systemdialog.", 12, MUTED, false);
+    updateHint.setPadding(0, dp(6), 0, dp(10));
+    update.addView(updateHint);
+    update.addView(action("Nach Updates suchen", false, () -> checkForUpdates()));
   }
 
   private void applyPreset(int targetCps, int targetHold) {
@@ -525,6 +542,167 @@ public class MainActivity extends Activity {
       e.putInt(keys[i], value);
     }
     e.putInt("mode", 0).apply();
+  }
+
+
+  private void checkForUpdates() {
+    Toast.makeText(this, "Suche nach Updates …", Toast.LENGTH_SHORT).show();
+    new Thread(() -> {
+      HttpURLConnection connection = null;
+      try {
+        URL url = new URL("https://api.github.com/repos/halibnusa-byte/Autoclicker/releases/latest");
+        connection = (HttpURLConnection) url.openConnection();
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(15000);
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", "AutoClicker-Android-Updater");
+        int response = connection.getResponseCode();
+        if (response != 200) throw new IOException("GitHub antwortet mit HTTP " + response);
+        JSONObject release = new JSONObject(readStream(connection.getInputStream()));
+        String tag = release.optString("tag_name", "");
+        if (!tag.matches("v[0-9]+")) throw new IOException("Versionsnummer im Release ist ungültig.");
+        int latestCode = Integer.parseInt(tag.substring(1));
+        String downloadUrl = null;
+        JSONArray assets = release.optJSONArray("assets");
+        if (assets != null) {
+          for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.getJSONObject(i);
+            if ("autoclicker.apk".equals(asset.optString("name"))) {
+              downloadUrl = asset.optString("browser_download_url", null);
+              break;
+            }
+          }
+        }
+        if (downloadUrl == null || !downloadUrl.startsWith("https://github.com/"))
+          throw new IOException("Im Release wurde keine gültige APK gefunden.");
+        int currentCode = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        final int foundCode = latestCode;
+        final String foundUrl = downloadUrl;
+        runOnUiThread(() -> {
+          if (foundCode <= currentCode) {
+            new AlertDialog.Builder(this).setTitle("Alles aktuell")
+                .setMessage("Du verwendest bereits die neueste Version.")
+                .setPositiveButton("OK", null).show();
+          } else {
+            new AlertDialog.Builder(this).setTitle("Update verfügbar")
+                .setMessage("Eine neue Version (Build " + foundCode + ") ist verfügbar. Möchtest du sie jetzt herunterladen?")
+                .setNegativeButton("Später", null)
+                .setPositiveButton("Jetzt aktualisieren", (dialog, which) -> downloadAndInstall(foundUrl)).show();
+          }
+        });
+      } catch (Exception ex) {
+        String message = ex.getMessage() == null ? "Verbindung fehlgeschlagen." : ex.getMessage();
+        runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Update-Prüfung fehlgeschlagen")
+            .setMessage(message + "\n\nSobald ein signiertes Release veröffentlicht wurde, kannst du es hier abrufen.")
+            .setPositiveButton("OK", null).show());
+      } finally {
+        if (connection != null) connection.disconnect();
+      }
+    }).start();
+  }
+
+  private String readStream(InputStream input) throws IOException {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int count;
+    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+    return output.toString("UTF-8");
+  }
+
+  private void downloadAndInstall(String downloadUrl) {
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      new AlertDialog.Builder(this).setTitle("Installationsfreigabe benötigt")
+          .setMessage("Erlaube AutoClicker zuerst, Updates zu installieren. Android fragt vor der Installation trotzdem noch einmal nach.")
+          .setNegativeButton("Abbrechen", null)
+          .setPositiveButton("Einstellungen öffnen", (dialog, which) -> {
+            Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getPackageName()));
+            startActivity(settings);
+          }).show();
+      return;
+    }
+    ProgressDialog progress = new ProgressDialog(this);
+    progress.setTitle("Update wird geladen");
+    progress.setMessage("Bitte AutoClicker geöffnet lassen …");
+    progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+    progress.setMax(100);
+    progress.setProgress(0);
+    progress.setCancelable(false);
+    progress.show();
+    new Thread(() -> {
+      HttpURLConnection connection = null;
+      File apk = new File(getCacheDir(), "autoclicker-update.apk");
+      try {
+        connection = (HttpURLConnection) new URL(downloadUrl).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+        connection.setInstanceFollowRedirects(true);
+        int response = connection.getResponseCode();
+        if (response != 200) throw new IOException("APK-Download fehlgeschlagen (HTTP " + response + ").");
+        int total = connection.getContentLength();
+        if (total > 100 * 1024 * 1024) throw new IOException("Die APK ist unerwartet groß.");
+        try (InputStream in = new BufferedInputStream(connection.getInputStream());
+             FileOutputStream out = new FileOutputStream(apk)) {
+          byte[] buffer = new byte[16384];
+          int count;
+          long downloaded = 0;
+          while ((count = in.read(buffer)) != -1) {
+            downloaded += count;
+            if (downloaded > 100L * 1024L * 1024L) throw new IOException("Download-Limit überschritten.");
+            out.write(buffer, 0, count);
+            if (total > 0) {
+              int value = (int) Math.min(100, downloaded * 100L / total);
+              runOnUiThread(() -> progress.setProgress(value));
+            }
+          }
+          out.flush();
+        }
+        if (!apk.isFile() || apk.length() < 1024) throw new IOException("Die heruntergeladene APK ist unvollständig.");
+        runOnUiThread(() -> {
+          progress.dismiss();
+          try {
+            installDownloadedApk(apk);
+          } catch (Exception ex) {
+            new AlertDialog.Builder(this).setTitle("Installation konnte nicht gestartet werden")
+                .setMessage(ex.getMessage() == null ? "Unbekannter Fehler" : ex.getMessage())
+                .setPositiveButton("OK", null).show();
+          }
+        });
+      } catch (Exception ex) {
+        String message = ex.getMessage() == null ? "Download fehlgeschlagen." : ex.getMessage();
+        runOnUiThread(() -> {
+          progress.dismiss();
+          new AlertDialog.Builder(this).setTitle("Update fehlgeschlagen").setMessage(message)
+              .setPositiveButton("OK", null).show();
+        });
+      } finally {
+        if (connection != null) connection.disconnect();
+      }
+    }).start();
+  }
+
+  private void installDownloadedApk(File apk) throws IOException {
+    PackageInstaller installer = getPackageManager().getPackageInstaller();
+    PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+    int sessionId = installer.createSession(params);
+    PackageInstaller.Session session = installer.openSession(sessionId);
+    try (InputStream in = new FileInputStream(apk);
+         OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+      byte[] buffer = new byte[16384];
+      int count;
+      while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+      session.fsync(out);
+    } catch (Exception ex) {
+      session.abandon();
+      if (ex instanceof IOException) throw (IOException) ex;
+      throw new IOException("APK konnte nicht an Android übergeben werden.", ex);
+    }
+    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+    if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+    PendingIntent callback = PendingIntent.getBroadcast(this, sessionId,
+        new Intent(this, InstallResultReceiver.class), flags);
+    session.commit(callback.getIntentSender());
+    session.close();
   }
 
   @Override protected void onDestroy() {
