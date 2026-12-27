@@ -62,6 +62,11 @@ public class ClickService extends AccessibilityService {
     t.setTextColor(Color.BLACK);
     t.setTextSize(20);
     t.setGravity(Gravity.CENTER);
+    t.setContentDescription(text.equals("▶") ? "Autoclicker starten" :
+        text.equals("✕") ? "Steuerung schließen" :
+        text.equals("+") ? "Weiteren Punkt hinzufügen" :
+        text.equals("−") ? "Letzten Punkt entfernen" :
+        text.equals("✥") ? "Steuerung verschieben" : "Statusanzeige");
     int size = (int) (48 * getResources().getDisplayMetrics().density);
     t.setWidth(size);
     t.setHeight(size);
@@ -88,16 +93,35 @@ public class ClickService extends AccessibilityService {
     if (wm == null || panel != null) return;
     panel = new LinearLayout(this);
     panel.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable panelBg = new GradientDrawable();
+    panelBg.setColor(0xF0182236);
+    panelBg.setCornerRadius(24 * getResources().getDisplayMetrics().density);
+    panelBg.setStroke((int)(1 * getResources().getDisplayMetrics().density), 0xFF53627A);
+    panel.setBackground(panelBg);
+    panel.setPadding(4, 4, 4, 4);
+    panel.setElevation(10 * getResources().getDisplayMetrics().density);
     TextView move = bubble("✥", Color.LTGRAY);
     play = bubble("▶", 0xFFFFC21A);
     rate = bubble("0", Color.WHITE);
     rate.setTextSize(10);
     TextView plus = bubble("+", Color.WHITE), minus = bubble("−", Color.WHITE), close = bubble("✕", 0xFFFF7085);
+    play.setContentDescription("Autoclicker starten");
+    rate.setContentDescription("Aktuelle Status- und Taprate");
     play.setOnClickListener(v -> { if (running) stop(); else start(); });
-    plus.setOnClickListener(v -> addPoint());
-    minus.setOnClickListener(v -> { if (!running && points.size() > 1) wm.removeView(points.remove(points.size() - 1)); });
+    plus.setOnClickListener(v -> {
+      if (points.size() >= 10) Toast.makeText(this, "Maximal 10 Punkte möglich.", Toast.LENGTH_SHORT).show();
+      else addPoint();
+    });
+    minus.setOnClickListener(v -> {
+      if (!running && points.size() > 1) wm.removeView(points.remove(points.size() - 1));
+      else if (running) Toast.makeText(this, "Zum Entfernen zuerst stoppen.", Toast.LENGTH_SHORT).show();
+    });
     close.setOnClickListener(v -> hide());
-    for (View v : new View[]{move, play, rate, plus, minus, close}) panel.addView(v);
+    for (View v : new View[]{move, play, rate, plus, minus, close}) {
+      LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(-2, -2);
+      item.bottomMargin = (int)(3 * getResources().getDisplayMetrics().density);
+      panel.addView(v, item);
+    }
     drag(move, panel);
     wm.addView(panel, params(0, 300));
     addPoint();
@@ -153,6 +177,7 @@ public class ClickService extends AccessibilityService {
     winStart = 0;
     winCount = 0;
     play.setText("■");
+    play.setContentDescription("Autoclicker stoppen");
     if (mode == 1 && rate != null) rate.setText("HOLD");
     touchable(false);
     if (mode == 1) h.postDelayed(() -> holdStep(), wait); else h.postDelayed(tick, wait);
@@ -164,6 +189,7 @@ public class ClickService extends AccessibilityService {
     h.removeCallbacks(tick);
     release();
     play.setText("▶");
+    play.setContentDescription("Autoclicker starten");
     if (rate != null && mode == 1) rate.setText("STOP");
     touchable(true);
   }
