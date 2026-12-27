@@ -28,6 +28,12 @@ jobs:
       - name: Extract Android project
         run: unzip -o autoclicker.zip -d .
 
+      - name: Apply updated Android source
+        run: |
+          mkdir -p autoclicker-fixed/app/src/main/java/de/klick
+          cp app/src/main/java/de/klick/MainActivity.java autoclicker-fixed/app/src/main/java/de/klick/MainActivity.java
+          cp app/src/main/java/de/klick/ClickService.java autoclicker-fixed/app/src/main/java/de/klick/ClickService.java
+
       - name: Build debug APK
         run: gradle -p autoclicker-fixed assembleDebug
 
