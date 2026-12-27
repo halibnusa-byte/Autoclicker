@@ -182,12 +182,32 @@ public class MainActivity extends Activity {
     sectionTitle("Autoclicker", "Einstellungen für wiederholte Gesten. Bitte nur in eigenen Tests oder dort verwenden, wo Automatisierung erlaubt ist.");
     LinearLayout c = card();
     SharedPreferences s = getSharedPreferences("s", MODE_PRIVATE);
+    c.addView(text("SCHNELLPROFILE", 11, ACCENT, true));
+    TextView presetHint = text("Wähle einen Startwert und passe ihn danach einzeln an.", 12, MUTED, false);
+    presetHint.setPadding(0, dp(5), 0, dp(8));
+    c.addView(presetHint);
+    LinearLayout presets = new LinearLayout(this);
+    presets.setOrientation(LinearLayout.HORIZONTAL);
+    presets.addView(action("Schonend · 5", false, () -> applyPreset(5, 60)), new LinearLayout.LayoutParams(0, dp(48), 1));
+    View presetGap = new Space(this);
+    presets.addView(presetGap, new LinearLayout.LayoutParams(dp(6), 1));
+    presets.addView(action("Standard · 10", true, () -> applyPreset(10, 30)), new LinearLayout.LayoutParams(0, dp(48), 1));
+    View presetGap2 = new Space(this);
+    presets.addView(presetGap2, new LinearLayout.LayoutParams(dp(6), 1));
+    presets.addView(action("Schnell · 20", false, () -> applyPreset(20, 20)), new LinearLayout.LayoutParams(0, dp(48), 1));
+    c.addView(presets);
     for (int i = 0; i < names.length; i++) fields[i] = numberField(c, names[i], s.getInt(keys[i], defaults[i]));
     LinearLayout buttons = card();
     buttons.addView(action("Bedienungshilfe öffnen", false,
         () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
     Space gap = new Space(this); buttons.addView(gap, new LinearLayout.LayoutParams(1, dp(8)));
     buttons.addView(action("Speichern & Steuerung öffnen", true, () -> launchOverlay(0)));
+  }
+
+  private void applyPreset(int targetCps, int targetHold) {
+    if (fields[0] != null) fields[0].setText(String.valueOf(targetCps));
+    if (fields[1] != null) fields[1].setText(String.valueOf(targetHold));
+    Toast.makeText(this, "Profil übernommen – mit „Speichern“ sichern.", Toast.LENGTH_SHORT).show();
   }
 
   private void buildHolder() {
