@@ -207,8 +207,8 @@ public class MainActivity extends Activity {
     buttons.addView(action("AutoHolder speichern & öffnen", true, () -> {
       int d = parse(delay, 0, 3600);
       int sec = parse(duration, 0, 86400);
-      s.edit().putInt("holder_delay", d).putInt("holder_seconds", sec).putInt("delay", d)
-          .putInt("seconds", sec).putInt("mode", 1).apply();
+      s.edit().putInt("holder_delay", d).putInt("holder_seconds", sec)
+          .putInt("mode", 1).apply();
       launchOverlay(1);
     }));
   }
