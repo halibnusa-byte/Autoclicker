@@ -137,8 +137,8 @@ public class ClickService extends AccessibilityService {
     max = s.getInt("max", 0);
     mode = s.getInt("mode", 0);
     heldStroke = null;
-    int seconds = mode == 1 ? s.getInt("holder_seconds", s.getInt("seconds", 0)) : s.getInt("seconds", 0);
-    int delay = mode == 1 ? s.getInt("holder_delay", s.getInt("delay", 0)) : s.getInt("delay", 0);
+    int seconds = mode == 1 ? s.getInt("holder_seconds", 0) : s.getInt("seconds", 0);
+    int delay = mode == 1 ? s.getInt("holder_delay", 0) : s.getInt("delay", 0);
     long wait = Math.max(0, delay * 1000L);
     endAt = seconds > 0 ? SystemClock.uptimeMillis() + wait + seconds * 1000L : Long.MAX_VALUE;
     running = true;
