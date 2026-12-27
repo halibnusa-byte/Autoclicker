@@ -208,13 +208,17 @@ public class ClickService extends AccessibilityService {
         int[] xy = new int[2];
         v.getLocationOnScreen(xy);
         Path path = new Path();
-        path.moveTo(Math.max(0, xy[0] + v.getWidth() / 2f + offset()), Math.max(0, xy[1] + v.getHeight() / 2f + offset()));
+        float px = xy[0] + v.getWidth() / 2f + offset();
+        float py = xy[1] + v.getHeight() / 2f + offset();
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        path.moveTo(Math.max(0, Math.min(dm.widthPixels - 1, px)),
+            Math.max(0, Math.min(dm.heightPixels - 1, py)));
         b.addStroke(new GestureDescription.StrokeDescription(path, i * gap, hold));
       }
       final int count = batch;
       boolean ok = dispatchGesture(b.build(), new GestureResultCallback() {
         @Override public void onCompleted(GestureDescription g) { done += count; measure(count); next(began, count); }
-        @Override public void onCancelled(GestureDescription g) { next(began, count); }
+        @Override public void onCancelled(GestureDescription g) { stop(); }
       }, null);
       if (!ok) stop();
     }
