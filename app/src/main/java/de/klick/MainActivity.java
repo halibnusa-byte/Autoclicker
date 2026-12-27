@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
   private static final int ACCENT = 0xFFFFC857;
   private static final int MUTED = 0xFF9AA8C2;
   private final String[] keys = {"cps", "hold", "jitter", "spread", "delay", "max", "seconds"};
-  private final String[] names = {"Klickrate (Ereignisse/s)", "Dauer pro Tipp (ms)", "Tempo-Variation (%)",
+  private final String[] names = {"Zielrate (Taps/s; tatsächliche Rate im Overlay)", "Dauer pro Tipp (ms)", "Tempo-Variation (%)",
       "Positions-Variation (px)", "Startverzögerung (s)", "Automatisch stoppen nach Klicks (0 = aus)",
       "Automatisch stoppen nach Sekunden (0 = aus)"};
   private final int[] defaults = {10, 30, 0, 0, 0, 0, 0};
