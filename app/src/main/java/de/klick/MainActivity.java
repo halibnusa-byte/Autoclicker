@@ -403,7 +403,10 @@ public class MainActivity extends Activity {
 
     LinearLayout actions = card();
     actions.addView(action("Zähler zurücksetzen", false, () -> {
-      if (fingerDown) return;
+      if (fingerDown) {
+        Toast.makeText(this, "Lass zuerst die Testfläche los.", Toast.LENGTH_SHORT).show();
+        return;
+      }
       stopLocalSimulation();
       taps = holds = touches = 0;
       longestHold = 0;
