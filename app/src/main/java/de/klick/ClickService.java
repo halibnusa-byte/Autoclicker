@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.Random;
 
 public class ClickService extends AccessibilityService {
+  // Keep each continuous accessibility stroke comfortably below Android's gesture-duration limit.
+  private static final long HOLD_SEGMENT_MS = 30000L;
   static ClickService instance;
   final Handler h = new Handler(Looper.getMainLooper());
   final ArrayList<View> points = new ArrayList<>();
@@ -144,12 +146,14 @@ public class ClickService extends AccessibilityService {
     int delay = mode == 1 ? s.getInt("holder_delay", 0) : s.getInt("delay", 0);
     long wait = Math.max(0, delay * 1000L);
     endAt = seconds > 0 ? SystemClock.uptimeMillis() + wait + seconds * 1000L : Long.MAX_VALUE;
+    if (points.isEmpty()) { Toast.makeText(this, "Setze zuerst einen Punkt.", Toast.LENGTH_SHORT).show(); return; }
     running = true;
     index = 0;
     done = 0;
     winStart = 0;
     winCount = 0;
     play.setText("■");
+    if (mode == 1 && rate != null) rate.setText("HOLD");
     touchable(false);
     if (mode == 1) h.postDelayed(() -> holdStep(), wait); else h.postDelayed(tick, wait);
   }
@@ -160,6 +164,7 @@ public class ClickService extends AccessibilityService {
     h.removeCallbacks(tick);
     release();
     play.setText("▶");
+    if (rate != null && mode == 1) rate.setText("STOP");
     touchable(true);
   }
 
@@ -172,15 +177,29 @@ public class ClickService extends AccessibilityService {
     Path path = new Path();
     path.moveTo(xy[0] + v.getWidth() / 2f, xy[1] + v.getHeight() / 2f);
     heldPath = path;
-    heldStroke = heldStroke == null
-        ? new GestureDescription.StrokeDescription(path, 0, 1000, true)
-        : heldStroke.continueStroke(path, 0, 1000, true);
-    boolean ok = dispatchGesture(new GestureDescription.Builder().addStroke(heldStroke).build(),
-        new GestureResultCallback() {
-          @Override public void onCompleted(GestureDescription g) { holdStep(); }
-          @Override public void onCancelled(GestureDescription g) { stop(); }
-        }, null);
-    if (!ok) stop();
+    try {
+      heldStroke = heldStroke == null
+          ? new GestureDescription.StrokeDescription(path, 0, HOLD_SEGMENT_MS, true)
+          : heldStroke.continueStroke(path, 0, HOLD_SEGMENT_MS, true);
+      boolean ok = dispatchGesture(new GestureDescription.Builder().addStroke(heldStroke).build(),
+          new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription g) {
+              // Continue only after Android confirms that the previous segment completed.
+              if (running && mode == 1) holdStep();
+            }
+            @Override public void onCancelled(GestureDescription g) {
+              if (rate != null) rate.setText("FEHLER");
+              stop();
+            }
+          }, null);
+      if (!ok) {
+        if (rate != null) rate.setText("FEHLER");
+        stop();
+      }
+    } catch (RuntimeException ex) {
+      if (rate != null) rate.setText("FEHLER");
+      stop();
+    }
   }
 
   void release() {
