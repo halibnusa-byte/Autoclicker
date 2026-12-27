@@ -97,11 +97,11 @@ jobs:
           fi
 
       - name: Build debug APK
-        run: gradle -I signing.init.gradle -p autoclicker-fixed assembleDebug
+        run: gradle -I "$GITHUB_WORKSPACE/signing.init.gradle" -p autoclicker-fixed assembleDebug
 
       - name: Build signed release APK
         if: env.HAS_SIGNING == 'true'
-        run: gradle -I signing.init.gradle -p autoclicker-fixed assembleRelease
+        run: gradle -I "$GITHUB_WORKSPACE/signing.init.gradle" -p autoclicker-fixed assembleRelease
 
       - name: Prepare APK artifacts
         run: |
