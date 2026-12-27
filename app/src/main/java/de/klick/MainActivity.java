@@ -259,6 +259,8 @@ public class MainActivity extends Activity {
         updateStats();
         liveState.setText("GEDRÜCKT  ·  Finger halten …");
         liveState.setTextColor(ACCENT);
+        pad.setText("HALTEN …");
+        pad.setBackground(round(0xFF76551F, 22));
         startLiveTicker();
         return true;
       }
@@ -271,6 +273,8 @@ public class MainActivity extends Activity {
           lastValue.setText("Letzte Berührung: " + elapsed + " ms");
           liveState.setText(a == MotionEvent.ACTION_CANCEL ? "ABGEBROCHEN" : (elapsed < 450 ? "TAP ERKANNT" : "HALTEN ERKANNT"));
           liveState.setTextColor(elapsed < 450 ? 0xFF73D6A0 : ACCENT);
+          pad.setText(elapsed < 450 ? "TAP ERKANNT  ✓" : "HALTEN ERKANNT  ✓");
+          pad.setBackground(round(0xFF243451, 22));
           stopLiveTicker();
           updateStats();
         }
@@ -293,6 +297,38 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams simButtonLp = new LinearLayout.LayoutParams(-1, -2);
     simButtonLp.topMargin = dp(12);
     sim.addView(simulationButton, simButtonLp);
+
+    LinearLayout typing = card();
+    typing.addView(text("TASTATUR-TEST", 11, ACCENT, true));
+    TextView typingHint = text("Hier kannst du direkt tippen und prüfen, ob das Eingabefeld korrekt reagiert.", 12, MUTED, false);
+    typingHint.setPadding(0, dp(6), 0, dp(10));
+    typing.addView(typingHint);
+    EditText typingField = new EditText(this);
+    typingField.setSingleLine(false);
+    typingField.setMinLines(3);
+    typingField.setGravity(Gravity.TOP | Gravity.START);
+    typingField.setTextSize(15);
+    typingField.setTextColor(Color.WHITE);
+    typingField.setHintTextColor(MUTED);
+    typingField.setHint("Tippe hier deinen Testtext …");
+    typingField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    typingField.setPadding(dp(12), dp(12), dp(12), dp(12));
+    typingField.setBackground(round(0xFF0D1527, 12));
+    typing.addView(typingField, new LinearLayout.LayoutParams(-1, dp(112)));
+    TextView typingCount = text("0 Zeichen", 11, MUTED, false);
+    typingCount.setPadding(0, dp(8), 0, dp(10));
+    typing.addView(typingCount);
+    typingField.addTextChangedListener(new android.text.TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+        typingCount.setText(s.length() + " Zeichen");
+      }
+      @Override public void afterTextChanged(android.text.Editable e) { }
+    });
+    typing.addView(action("Textfeld leeren", false, () -> {
+      typingField.setText("");
+      typingField.requestFocus();
+    }));
 
     LinearLayout actions = card();
     actions.addView(action("Zähler zurücksetzen", false, () -> {
