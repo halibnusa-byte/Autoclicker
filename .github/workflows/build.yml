@@ -1,4 +1,4 @@
-name: APK bauen
+name: APK bauen und veröffentlichen
 
 on:
   push:
@@ -6,9 +6,17 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
 
     steps:
       - name: Checkout repository
@@ -28,18 +36,97 @@ jobs:
       - name: Extract Android project
         run: unzip -o autoclicker.zip -d .
 
-      - name: Apply updated Android source
+      - name: Apply updated Android source and updater permissions
         run: |
           mkdir -p autoclicker-fixed/app/src/main/java/de/klick
           cp app/src/main/java/de/klick/MainActivity.java autoclicker-fixed/app/src/main/java/de/klick/MainActivity.java
           cp app/src/main/java/de/klick/ClickService.java autoclicker-fixed/app/src/main/java/de/klick/ClickService.java
+          cp app/src/main/java/de/klick/InstallResultReceiver.java autoclicker-fixed/app/src/main/java/de/klick/InstallResultReceiver.java
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("autoclicker-fixed/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml not found in extracted project")
+          data = manifest.read_text()
+          for permission in (
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
+          ):
+              if permission not in data:
+                  data = data.replace("<application", permission + "\\n    <application", 1)
+          receiver = '        <receiver android:name="de.klick.InstallResultReceiver" android:exported="false" />'
+          if receiver not in data:
+              data = data.replace("</application>", receiver + "\\n    </application>", 1)
+          manifest.write_text(data)
+          PY
+
+      - name: Configure version and persistent signing
+        run: |
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          cat > signing.init.gradle <<'EOF'
+          allprojects {
+            afterEvaluate { project ->
+              if (project.plugins.hasPlugin('com.android.application')) {
+                def android = project.extensions.findByName('android')
+                def code = Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '3')
+                android.defaultConfig.versionCode = code
+                android.defaultConfig.versionName = "1.2." + code
+                def encoded = System.getenv('SIGNING_KEYSTORE_BASE64')
+                if (encoded != null && !encoded.trim().isEmpty()) {
+                  def keyFile = new File(project.rootProject.projectDir, 'release-key.p12')
+                  def signing = android.signingConfigs.findByName('release')
+                  if (signing == null) signing = android.signingConfigs.create('release')
+                  signing.storeFile = keyFile
+                  signing.storePassword = System.getenv('SIGNING_KEYSTORE_PASSWORD')
+                  signing.keyAlias = System.getenv('SIGNING_KEY_ALIAS')
+                  signing.keyPassword = System.getenv('SIGNING_KEY_PASSWORD')
+                  signing.storeType = 'PKCS12'
+                  android.buildTypes.getByName('release').signingConfig = signing
+                }
+              }
+            }
+          }
+          EOF
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > autoclicker-fixed/release-key.p12
+            test -s autoclicker-fixed/release-key.p12
+            echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+          fi
 
       - name: Build debug APK
-        run: gradle -p autoclicker-fixed assembleDebug
+        run: gradle -I signing.init.gradle -p autoclicker-fixed assembleDebug
 
-      - name: Upload APK
+      - name: Build signed release APK
+        if: env.HAS_SIGNING == 'true'
+        run: gradle -I signing.init.gradle -p autoclicker-fixed assembleRelease
+
+      - name: Prepare APK artifacts
+        run: |
+          mkdir -p publish
+          cp autoclicker-fixed/app/build/outputs/apk/debug/*.apk publish/autoclicker-debug.apk
+          if [ "$HAS_SIGNING" = "true" ]; then
+            cp autoclicker-fixed/app/build/outputs/apk/release/*.apk publish/autoclicker.apk
+          fi
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autoclicker-apk
-          path: autoclicker-fixed/app/build/outputs/apk/debug/*.apk
+          name: autoclicker-apk-${{ github.run_number }}
+          path: publish/*.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish signed update release
+        if: env.HAS_SIGNING == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION_CODE }}
+          name: AutoClicker v${{ env.APP_VERSION_CODE }}
+          body: |
+            Automatisch gebautes, signiertes AutoClicker-Update.
+            Version Code: ${{ env.APP_VERSION_CODE }}
+          files: publish/autoclicker.apk
+          generate_release_notes: true
