@@ -156,7 +156,7 @@ public class ClickService extends AccessibilityService {
 
   void start() {
     SharedPreferences s = getSharedPreferences("s", MODE_PRIVATE);
-    cps = Math.max(1, Math.min(10000, s.getInt("cps", 10)));
+    cps = Math.max(1, Math.min(1000000, s.getInt("cps", 10)));
     hold = Math.max(1, Math.min(5000, s.getInt("hold", 1)));
     // A gesture cannot produce a completed tap faster than its configured press duration.
     // Cap the scheduler to a physically meaningful target instead of queuing impossible rates.
@@ -178,7 +178,7 @@ public class ClickService extends AccessibilityService {
     winCount = 0;
     play.setText("■");
     play.setContentDescription("Autoclicker stoppen");
-    if (mode == 1 && rate != null) rate.setText("HOLD");
+    if (rate != null) rate.setText(mode == 1 ? "HOLD" : "Z " + compactRate(cps));
     touchable(false);
     if (mode == 1) h.postDelayed(() -> holdStep(), wait); else h.postDelayed(tick, wait);
   }
@@ -277,7 +277,7 @@ public class ClickService extends AccessibilityService {
     if (winStart == 0) winStart = now;
     winCount += count;
     if (now - winStart >= 1000) {
-      rate.setText(String.valueOf(winCount * 1000L / (now - winStart)));
+      rate.setText("IST " + compactRate(winCount * 1000L / (now - winStart)));
       winStart = now;
       winCount = 0;
     }
