@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
   private static final int MUTED = 0xFF9AA8C2;
   private final String[] keys = {"cps", "hold", "jitter", "spread", "delay", "max", "seconds"};
   private final String[] names = {"Zielrate (Taps/s; tatsächliche Rate im Overlay)", "Dauer pro Tipp (ms)", "Tempo-Variation (%)",
-      "Positions-Variation (px)", "Startverzögerung (s)", "Automatisch stoppen nach Klicks (0 = aus)",
+      "Positions-Variation (px)", "Startverzögerung (s)", "Automatisch stoppen nach Klicks (0 = aus; bis 1.000.000)",
       "Automatisch stoppen nach Sekunden (0 = aus)"};
   private final int[] defaults = {10, 30, 0, 0, 0, 0, 0};
   private final EditText[] fields = new EditText[7];
@@ -533,7 +533,7 @@ public class MainActivity extends Activity {
   private void saveClicker() {
     SharedPreferences.Editor e = getSharedPreferences("s", MODE_PRIVATE).edit();
     for (int i = 0; i < keys.length; i++) {
-      int value = parse(fields[i], defaults[i], i == 0 ? 10000 : (i == 1 ? 5000 : 86400));
+      int value = parse(fields[i], defaults[i], i == 0 ? 10000 : (i == 1 ? 5000 : (i == 5 ? 1000000 : 86400)));
       if (i == 0) value = Math.max(1, value);
       if (i == 1) value = Math.max(1, value);
       if (i == 2) value = Math.min(90, value);
