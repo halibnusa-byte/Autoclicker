@@ -272,6 +272,12 @@ public class ClickService extends AccessibilityService {
     }
   };
 
+  String compactRate(long value) {
+    if (value >= 1000000) return String.format(java.util.Locale.US, "%.1fM", value / 1000000.0);
+    if (value >= 1000) return String.format(java.util.Locale.US, "%.1fK", value / 1000.0);
+    return String.valueOf(value);
+  }
+
   void measure(int count) {
     long now = SystemClock.uptimeMillis();
     if (winStart == 0) winStart = now;
